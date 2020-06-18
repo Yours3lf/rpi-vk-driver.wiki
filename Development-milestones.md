@@ -46,6 +46,6 @@
 - [ ] Documentation
   - [ ] Github pages
   - [x] Wiki
-  - [ ] Performance recommendations
+  - [x] Performance recommendations
   - [x] How to do blending, depth/stencil testing, attributes
 - [ ] Try to pass as much of the VK CTS as possible with existing feature set
