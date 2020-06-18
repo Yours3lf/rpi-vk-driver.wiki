@@ -16,6 +16,7 @@ Welcome to the rpi-vk-driver wiki!
 - the driver's CPU overhead can be profiled by setting the RPI_PROFILE define to 1 during compilation
 - command lists submitted to the kernel side can be printed by setting the RPI_PRINT_COMMAND_LISTS define to 1 during compilation.
 - information about the compiled assembly shaders (including disassembly) can be dumped by setting the RPI_DUMP_SHADER_INFO define to 1 during compilation
+- hardware information can be printed by setting RPI_PRINT_HARDWARE_INFO to 1 during compilation
 
 ### Shader patching
 The Broadcom Videocore IV GPU needs a couple of operations to happen in shader code that might have fixed function hardware on other platforms.  
