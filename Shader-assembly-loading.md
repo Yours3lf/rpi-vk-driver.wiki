@@ -1,4 +1,6 @@
-Shader assembly and corresponding assemlby-to-descriptor (and push constant) mapping can be passed to the driver the following way. Pay attention to the SPIR-V magic constants passed as those signal the driver that it's receiving assembly data. You need to include driver/vkExt.h for the structure definitions.
+Shader assembly and corresponding assemlby-to-descriptor (and push constant) mapping can be passed to the driver the following way.<br>
+Pay attention to the SPIR-V magic constants passed as those signal the driver that it's receiving assembly data. <br>
+You need to include driver/vkExt.h for the structure definitions.<br>
 The QPU assembler included with the driver can be used to write assembly code in human readable code and convert it to binary form. QPUassembler/qpu_assembler.h/c
 ```
 char vs_asm_code[] =
