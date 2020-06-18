@@ -45,7 +45,7 @@
   - [x] Run Clang static analysis
 - [ ] Documentation
   - [ ] Github pages
-  - [ ] Wiki
+  - [x] Wiki
   - [ ] Performance recommendations
-  - [ ] How to do blending, depth/stencil testing, attributes
+  - [x] How to do blending, depth/stencil testing, attributes
 - [ ] Try to pass as much of the VK CTS as possible with existing feature set
