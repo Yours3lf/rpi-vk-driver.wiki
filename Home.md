@@ -2,13 +2,24 @@ Welcome to the rpi-vk-driver wiki!
 
 ## Driver quirks
 - can only submit 7920 draw calls per renderpass currently due to a hardware limitation
+- can only submit 65535 vertices per draw call
 - unsupported Vulkan® functionality is denoted by the UNSUPPORTED() macro which prints an error message to stderr
-- the driver is full of asserts that come handy when trying to debug a driver bug or hardware limitation
-- kernel side error messages can be retrieved by adding drm.debug=0xf to /boot/cmdline.txt
 - semaphores currently don't function correctly, see sync.c
 
+
+## Driver debugging
+- the driver is full of asserts that come handy when trying to debug a driver bug or hardware limitation (they only work in debug mode though)
+- the driver also has a lot of TODOs, so if something doesn't quite behave the way it should according to the spec, it's useful to have a look at the source code
+- kernel side error messages can be retrieved by adding drm.debug=0xf to /boot/cmdline.txt
+- Vulkan functions can be exposed (so one doesn't need the Vulkan-Loader) by setting the EXPOSE_DRIVER define to 1 during compilation
+- the driver's CPU overhead can be profiled by setting the RPI_PROFILE define to 1 during compilation
+- command lists submitted to the kernel side can be printed by setting the RPI_PRINT_COMMAND_LISTS define to 1 during compilation.
+- information about the compiled assembly shaders (including disassembly) can be dumped by setting the RPI_DUMP_SHADER_INFO define to 1 during compilation
+
+
+
 ## Shader assembly loading
-Shader assembly and corresponding assemlby-to-descriptor (and push constant) mapping can be passed to the driver the following way. Pay attention to the SPIR-VTM magic constants passed as those signal the driver that it's receiving assembly data. You need to include driver/vkExt.h for the structure definitions.
+Shader assembly and corresponding assemlby-to-descriptor (and push constant) mapping can be passed to the driver the following way. Pay attention to the SPIR-V magic constants passed as those signal the driver that it's receiving assembly data. You need to include driver/vkExt.h for the structure definitions.
 ```
 char vs_asm_code[] =
 ///0x40000000 = 2.0
