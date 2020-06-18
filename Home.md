@@ -1,6 +1,6 @@
 Welcome to the rpi-vk-driver wiki!
 
-## Driver quirks
+### Driver quirks
 - can only submit 7920 draw calls per renderpass currently due to a hardware limitation
 - can only submit 65535 vertices per draw call
 - unsupported Vulkan® functionality is denoted by the UNSUPPORTED() macro which prints an error message to stderr
@@ -8,7 +8,7 @@ Welcome to the rpi-vk-driver wiki!
 - semaphores currently don't function as expected, see sync.c
 
 
-## Driver debugging
+### Driver debugging
 - the driver is full of asserts that come handy when trying to debug a driver bug or hardware limitation (they only work in debug mode though)
 - the driver also has a lot of TODOs, so if something doesn't quite behave the way it should according to the spec, it's useful to have a look at the source code
 - kernel side error messages can be retrieved by adding drm.debug=0xf to /boot/cmdline.txt
@@ -17,10 +17,191 @@ Welcome to the rpi-vk-driver wiki!
 - command lists submitted to the kernel side can be printed by setting the RPI_PRINT_COMMAND_LISTS define to 1 during compilation.
 - information about the compiled assembly shaders (including disassembly) can be dumped by setting the RPI_DUMP_SHADER_INFO define to 1 during compilation
 
+### Shader patching
+The Broadcom Videocore IV GPU needs a couple of operations to happen in shader code that might have fixed function hardware on other platforms.  
+These are: 
+- writing stencil state setup register
+- writing depth value to depth buffer
+- performing blending in software
+- writing vertex parameter memory read and write setup registers
+
+Since the project does not include a compiler, but rather works with an assembly based shader setup, I decided not to patch shaders based on the state provided to the driver, but rather let the developer have full control.
+This means that regardless of what  
+- depth write state
+- blending state
+- stencil state
+- vertex attribute state  
+
+is passed to the driver, this will not be reflected in the final behaviour unless the developer adds it to the assembly shaders.
+This will enable developers to take full control and optimise shaders to the last cycle.
+
+The following helper functions are provided:
+- depth writes are executed using the following
+```
+"sig_none ; tlb_z = or.always(r0, r0) ; nop = nop(r0, r0) ;"
+``` 
+
+- stencil setup state can be set in a shader using:
+```
+"sig_none ; tlb_stencil_setup = or.always(r0, r0) ; nop = nop(r0, r0) ;"
+```
+
+- please note that a depth write must happen for stencil testing and depth testing to occur
+
+- stencil setup state can be encoded using the following function.
+```
+void encodeStencilValue(uint32_t *values, uint32_t* numValues, VkStencilOpState front, VkStencilOpState back, uint8_t stencilTestEnable)
+{
+	assert(values);
+	assert(numValues);
+
+	if(!stencilTestEnable)
+	{
+		front.compareOp = back.compareOp = VK_COMPARE_OP_ALWAYS;
+	}
+
+	if(front.compareMask == back.compareMask &&
+	   front.compareOp == back.compareOp &&
+	   front.depthFailOp == back.depthFailOp &&
+	   front.failOp == back.failOp &&
+	   front.passOp == back.passOp &&
+	   front.reference == back.reference &&
+	   front.writeMask == back.writeMask
+	   )
+	{
+		*numValues = 1;
+
+		values[0] = 0
+				| (front.compareMask & 0xff)
+				| (front.reference & 0xff) << 0x8
+				| (getCompareOp(front.compareOp) & 0x7) << 16
+				| (getStencilOp(front.failOp) & 0x7) << 19
+				| (getStencilOp(front.passOp) & 0x7) << 22
+				| (getStencilOp(front.depthFailOp) & 0x7) << 25
+				| 3 << 30; //front and back
+
+		switch(front.writeMask)
+		{
+		case 0x1:
+			values[0] |= 0 << 28;
+			break;
+		case 0x3:
+			values[0] |= 1 << 28;
+			break;
+		case 0xf:
+			values[0] |= 2 << 28;
+			break;
+		case 0xff:
+			values[0] |= 3 << 28;
+			break;
+		default:
+			values[1] = 0
+					| (front.writeMask & 0xff)
+					| (front.writeMask & 0xff) << 8;
+			*numValues = 2;
+			break;
+		};
+	}
+	else
+	{
+		*numValues = 2;
+
+		values[0] = 0
+				| (front.compareMask & 0xff)
+				| (front.reference & 0xff) << 0x8
+				| (getCompareOp(front.compareOp) & 0x7) << 16
+				| (getStencilOp(front.failOp) & 0x7) << 19
+				| (getStencilOp(front.passOp) & 0x7) << 22
+				| (getStencilOp(front.depthFailOp) & 0x7) << 25
+				| 1 << 30; //front
+
+		values[1] = 0
+				| (back.compareMask & 0xff)
+				| (back.reference & 0xff) << 0x8
+				| (getCompareOp(back.compareOp) & 0x7) << 16
+				| (getStencilOp(back.failOp) & 0x7) << 19
+				| (getStencilOp(back.passOp) & 0x7) << 22
+				| (getStencilOp(back.depthFailOp) & 0x7) << 25
+				| 2 << 30; //front
+
+		if((front.writeMask == 0x1 ||
+		   front.writeMask == 0x3 ||
+		   front.writeMask == 0xf ||
+		   front.writeMask == 0xff) &&
+		   (back.writeMask == 0x1 ||
+		   back.writeMask == 0x3 ||
+		   back.writeMask == 0xf ||
+		   back.writeMask == 0xff))
+		{
+			switch(front.writeMask)
+			{
+			case 0x1:
+				values[0] |= 0 << 28;
+				break;
+			case 0x3:
+				values[0] |= 1 << 28;
+				break;
+			case 0xf:
+				values[0] |= 2 << 28;
+				break;
+			case 0xff:
+				values[0] |= 3 << 28;
+				break;
+			};
+
+			switch(back.writeMask)
+			{
+			case 0x1:
+				values[1] |= 0 << 28;
+				break;
+			case 0x3:
+				values[1] |= 1 << 28;
+				break;
+			case 0xf:
+				values[1] |= 2 << 28;
+				break;
+			case 0xff:
+				values[1] |= 3 << 28;
+				break;
+			};
+		}
+		else
+		{
+			values[2] = 0
+					| (front.writeMask & 0xff)
+					| (back.writeMask & 0xff) << 8;
+			*numValues = 3;
+		}
+	}
+}
+```
+
+- Vertex attribute setup can be encoded using
+```
+uint32_t encodeVPMSetup(uint8_t stride,
+			uint8_t direction, //0 vertical, 1 horizontal
+			uint8_t isLaned, //0 packed, 1 laned
+			uint8_t size, //0 8bit, 1 16bit, 2 32bit
+			uint8_t address, //see doc
+			uint8_t vectorComponentsToRead //only used for VPM read setup
+			)
+{
+	uint32_t res = 0;
+	res |= ((uint32_t)(vectorComponentsToRead) & 0xf) << 20;
+	res |= ((uint32_t)(stride) & 0x3f) << 12;
+	res |= ((uint32_t)(direction) & 0x1) << 11;
+	res |= ((uint32_t)(isLaned) & 0x1) << 10;
+	res |= ((uint32_t)(size) & 0x3) << 8;
+	res |= (uint32_t)(address) & 0xff;
+
+	return res;
+}
+```
 
 
 ## Shader assembly loading
 Shader assembly and corresponding assemlby-to-descriptor (and push constant) mapping can be passed to the driver the following way. Pay attention to the SPIR-V magic constants passed as those signal the driver that it's receiving assembly data. You need to include driver/vkExt.h for the structure definitions.
+The QPU assembler included with the driver can be used to write assembly code in human readable code and convert it to binary form. QPUassembler/qpu_assembler.h/c
 ```
 char vs_asm_code[] =
 ///0x40000000 = 2.0
@@ -224,25 +405,3 @@ for(uint32_t c = 0; c < 4; ++c)
 	free(asm_ptrs[c]);
 }
 ```
-
-
-
-### Shader patching
-The Broadcom Videocore IV needs a couple of operations to happen in shader code that might have fixed function hardware on other platforms.  
-These are: 
-- writing stencil state setup register
-- writing depth value to depth buffer
-- performing blending in software
-- writing vertex parameter memory read and write setup registers
-
-Since the project will not include a compiler, but rather works with an assembly based shader setup, I decided not to patch shaders based on the state provided to the driver, but rather let the developer have full control.
-This means that regardless of what  
-- depth write state
-- blending state
-- stencil state
-- vertex attribute state  
-
-is passed to the driver, this will not be reflected in the final behaviour unless the developer adds it to the assembly shaders.
-Helper functionality will be provided to aid with encoding register values. Additionally, general documentation will be provided on how to perform these operations.
-
-This will enable developers to take full control and optimise shaders to the last cycle.
