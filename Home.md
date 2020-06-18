@@ -4,7 +4,8 @@ Welcome to the rpi-vk-driver wiki!
 - can only submit 7920 draw calls per renderpass currently due to a hardware limitation
 - can only submit 65535 vertices per draw call
 - unsupported Vulkan® functionality is denoted by the UNSUPPORTED() macro which prints an error message to stderr
-- semaphores currently don't function correctly, see sync.c
+- if VkSamplerCreateInfo's mipLodBias is greater than 0.0, it signals to disable automatic LOD calculation within shaders. Then it's up to the developer to supply an LOD level.
+- semaphores currently don't function as expected, see sync.c
 
 
 ## Driver debugging
