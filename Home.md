@@ -46,7 +46,7 @@ The following helper functions are provided:
 "sig_none ; tlb_stencil_setup = or.always(r0, r0) ; nop = nop(r0, r0) ;"
 ```
 
-- please note that a depth write must happen for stencil testing and depth testing to occur
+- please note that a depth write must be executed for stencil and depth testing to occur
 
 - stencil setup state can be encoded using the following function.
 ```
