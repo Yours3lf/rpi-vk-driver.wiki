@@ -36,6 +36,103 @@ is passed to the driver, this will not be reflected in the final behaviour unles
 This will enable developers to take full control and optimise shaders to the last cycle.
 
 The following helper functions are provided:
+- blending is implemented in software on the Broadcom Videocore IV GPU. Various blending modes can be implemented in the following way:
+```
+/// r0 contains sRGBA (in BGRA form)
+"sig_none ; r0 = or.always(a, a, uni, nop) ; nop = nop(r0, r0) ;"
+
+/// load dRGBA to r1 (in BGRA form)
+/// load tbl color dRGBA from r4
+"sig_color_load ; nop = nop(r0, r0) ; nop = nop(r0, r0) ;"
+"sig_none ; r1 = or.always(r4, r4) ; nop = nop(r0, r0) ;"
+
+//if factors are not separate
+if(bas->srcAlphaBlendFactor == bas->srcColorBlendFactor &&
+   bas->dstAlphaBlendFactor == bas->dstColorBlendFactor)
+{
+	switch(bas->srcAlphaBlendFactor)
+	{
+	case VK_BLEND_FACTOR_ZERO:
+		"sig_small_imm ; r2 = or.always(b, b, nop, 0) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_ONE:
+		"sig_small_imm ; r2 = or.always(b, b, nop, -1) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_SRC_COLOR:
+		"sig_none ; r2 = or.always(r0, r0) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR:
+		"sig_none ; r2 = not.always(r0, r0) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_DST_COLOR:
+		"sig_none ; r2 = or.always(r1, r1) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR:
+		"sig_none ; r2 = not.always(r1, r1) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_SRC_ALPHA:
+		"sig_none ; r2.8888 = or.always.8d(r0, r0) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA:
+		"sig_none ; r2.8888 = or.always.8d(r0, r0) ; nop = nop(r0, r0) ;"
+		"sig_none ; r2 = not.always(r2, r2) ; nop = nop(r0, r0) ;"
+	case VK_BLEND_FACTOR_DST_ALPHA:
+		"sig_none ; r2.8888 = or.always.8d(r1, r1) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA:
+		"sig_none ; r2.8888 = or.always.8d(r1, r1) ; nop = nop(r0, r0) ;"
+		"sig_none ; r2 = not.always(r2, r2) ; nop = nop(r0, r0) ;"
+		break;
+	case VK_BLEND_FACTOR_CONSTANT_COLOR:
+	case VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR:
+	case VK_BLEND_FACTOR_CONSTANT_ALPHA:
+	case VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA:
+		"sig_load_imm ; r2 = load32.always(0xffffffff) ; nop = load32() ;"
+		break;
+	case VK_BLEND_FACTOR_SRC_ALPHA_SATURATE:
+		"sig_none ; r2.8888 = or.always.8d(r0, r0) ; nop = nop(r0, r0) ;" //sAAAA
+		"sig_none ; r3.8888 = or.always.8d(r1, r1) ; nop = nop(r0, r0) ;" //dAAAA
+		"sig_none ; r3 = not.always(r3, r3) ; nop = nop(r0, r0) ;" //1-dAAAA
+		"sig_none ; nop = nop(r0, r0) ; r2 = v8min.always(r2, r3) ;" //min(sAAAA, 1-dAAAA)
+		"sig_load_imm ; r3 = load32.always(0xff000000) ; nop = load32() ;" //load alpha = 1
+		"sig_small_imm ; r2 = or.always(r2, r3) ; nop = nop(r0, r0) ;" //set alpha to 1
+		break;
+	}
+
+	/// Multiply sRGBA and source factor
+	"sig_none ; nop = nop(r0, r0) ; r0 = v8muld.always(r0, r2) ;"
+
+	///repeat for
+	//bas->dstAlphaBlendFactor
+
+	/// Multiply dRGBA and destination factor
+	"sig_none ; nop = nop(r0, r0) ; r1 = v8muld.always(r1, r2) ;"
+}
+else //separate factors
+{
+	//
+}
+
+switch(bas->alphaBlendOp)
+{
+case VK_BLEND_OP_ADD:
+	"sig_none ; nop = nop(r0, r0) ; tlb_color_all = v8adds.always(r0, r1) ;"
+	break;
+case VK_BLEND_OP_SUBTRACT:
+	"sig_none ; nop = nop(r0, r0) ; tlb_color_all = v8subs.always(r0, r1) ;"
+	break;
+case VK_BLEND_OP_REVERSE_SUBTRACT:
+	"sig_none ; nop = nop(r0, r0) ; tlb_color_all = v8subs.always(r1, r0) ;"
+	break;
+case VK_BLEND_OP_MIN:
+	"sig_none ; nop = nop(r0, r0) ; tlb_color_all = v8min.always(r0, r1) ;"
+	break;
+case VK_BLEND_OP_MAX:
+	"sig_none ; nop = nop(r0, r0) ; tlb_color_all = v8max.always(r0, r1) ;"
+	break;
+}
+```
+
 - depth writes are executed using the following
 ```
 "sig_none ; tlb_z = or.always(r0, r0) ; nop = nop(r0, r0) ;"
