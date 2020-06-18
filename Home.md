@@ -1,5 +1,8 @@
 Welcome to the rpi-vk-driver wiki!
 
+- can only submit 7920 draw calls per renderpass
+
+
 ### Shader patching
 The Broadcom Videocore IV needs a couple of operations to happen in shader code that might have fixed function hardware on other platforms.  
 These are: 
